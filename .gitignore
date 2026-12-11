@@ -1,0 +1,9 @@
+# أسرار تلجرام — لا تُرفع أبداً (تُحفظ كـ GitHub Secrets)
+pipeline/config.json
+
+# سجلات التشغيل المحلية
+pipeline/publish.log
+pipeline/verification_state.json
+
+# نسخ احتياطية
+*.bak

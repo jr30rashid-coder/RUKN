@@ -7,3 +7,7 @@ pipeline/verification_state.json
 
 # نسخ احتياطية
 *.bak
+
+# ملفات Python المؤقتة
+__pycache__/
+*.pyc

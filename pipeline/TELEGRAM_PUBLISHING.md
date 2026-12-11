@@ -55,17 +55,37 @@ python3 pipeline/verify_tools.py
 
 ---
 
-## المرحلة 2: النشر على دفعات متمهّلة
+## المرحلة 2: النشر التلقائي عبر GitHub Actions (الطريقة المعتمدة)
 
+النشر يعمل تلقائياً من GitHub — لا حاجة لتشغيل أي شيء محلياً:
+
+| المحفّز | متى يعمل | ماذا ينشر |
+|---|---|---|
+| **دفع أدوات موثّقة** (push لتحديث CSV) | فور وصول الأدوات للمستودع | أداة واحدة فوراً |
+| **مجدول** (كل ساعتين) | تلقائياً | أداة واحدة — إيقاع متمهّل |
+| **تشغيل يدوي** (تبويب Actions ← Run workflow) | عند الطلب | العدد الذي تحدده |
+
+### الإعداد المطلوب مرة واحدة
+في GitHub: **Settings → Secrets and variables → Actions → New repository secret** وأضف:
+- `TELEGRAM_BOT_TOKEN` = توكن البوت
+- `TELEGRAM_CHANNEL_ID` = `@adasaai`
+
+### سير العمل الكامل
+```
+1. أتحقق من الأدوات وأحدّث قاعدة البيانات (هنا في الجلسة)
+2. أدفع التحديث إلى GitHub
+3. GitHub Actions ينشر أداة واحدة فوراً
+4. كل ساعتين ينشر أداة أخرى تلقائياً — أداة أداة حتى نفاد الجاهز
+5. ملف published_state.json يُحفظ تلقائياً بعد كل نشر (لا تكرار أبداً)
+```
+
+### التشغيل المحلي (اختياري — للمعاينة فقط)
 ```bash
 # معاينة شكل الرسائل قبل الإرسال
 python3 pipeline/publish_telegram.py --dry-run
 
-# نشر دفعة واحدة (15 أداة حسب الإعداد)
-python3 pipeline/publish_telegram.py
-
-# نشر 5 أدوات فقط
-python3 pipeline/publish_telegram.py --limit 5
+# نشر أداة واحدة
+python3 pipeline/publish_telegram.py --limit 1
 ```
 
 **قواعد النشر:**

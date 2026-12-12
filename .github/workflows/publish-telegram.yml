@@ -1,29 +1,18 @@
-# نشر أدوات قاعدة البيانات على قناة تلجرام — تلقائياً وأداة أداة
-#
-# كيف يعمل:
-#   1. عند دفع أدوات موثّقة جديدة إلى المستودع (تحديث ملف CSV) → ينشر أداة واحدة فوراً
-#   2. مجدول كل ساعتين → ينشر أداة واحدة (إيقاع متمهّل وتلقائي)
-#   3. تشغيل يدوي من تبويب Actions مع إمكانية تحديد العدد
-#
-# الإعداد المطلوب مرة واحدة (في GitHub):
-#   Settings → Secrets and variables → Actions → أضف:
-#     TELEGRAM_BOT_TOKEN    = توكن البوت
-#     TELEGRAM_CHANNEL_ID   = @adasaai
+# النشر المتمهّل على تلجرام — أداة واحدة لكل تشغيل
+# ملاحظة: حدث schedule يعمل من الفرع الافتراضي فقط؛ push وworkflow_dispatch يعملان على الفرع المحدد.
 
 name: النشر على تلجرام
 
 on:
-  # عند وصول أدوات موثّقة جديدة (تحديث قاعدة البيانات)
   push:
     branches: [main, "arena/**"]
     paths:
       - "pipeline/file1_processed_FINAL2_RECLASS.csv"
 
-  # إيقاع تلقائي متمهّل: أداة واحدة كل ساعتين
+  # مرة كل ساعتين على الفرع الافتراضي للمستودع
   schedule:
     - cron: "0 */2 * * *"
 
-  # تشغيل يدوي
   workflow_dispatch:
     inputs:
       limit:
@@ -32,37 +21,90 @@ on:
         default: "1"
 
 permissions:
-  contents: write # لحفظ ملف حالة النشر بعد كل أداة
+  contents: write
+
+concurrency:
+  group: telegram-publish-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   publish:
+    # وسم الصيانة يمنع نشر رسالة تلقائية عند دفع إصلاحات الكود/البيانات.
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip-telegram]') }}
     runs-on: ubuntu-latest
     steps:
-      - name: تنزيل المستودع
-        uses: actions/checkout@v4
+      - name: تنزيل أحدث نسخة من الفرع
+        id: checkout
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
 
       - name: إعداد Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.x"
+
+      - name: التحقق من وجود أسرار تلجرام
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+        run: |
+          if [[ -z "${TELEGRAM_BOT_TOKEN:-}" ]]; then
+            echo "::error::سر TELEGRAM_BOT_TOKEN غير مضبوط في إعدادات المستودع."
+            exit 1
+          fi
+          if [[ -z "${TELEGRAM_CHANNEL_ID:-}" ]]; then
+            echo "::error::سر TELEGRAM_CHANNEL_ID غير مضبوط في إعدادات المستودع."
+            exit 1
+          fi
+          echo "تم العثور على أسرار تلجرام المطلوبة."
 
       - name: نشر أداة على تلجرام
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          PUBLISH_LIMIT: ${{ inputs.limit }}
         run: |
-          LIMIT="${{ inputs.limit }}"
-          if [ -z "$LIMIT" ]; then LIMIT=1; fi
+          LIMIT="${PUBLISH_LIMIT:-1}"
+          if ! [[ "$LIMIT" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::قيمة limit يجب أن تكون عدداً صحيحاً موجباً."
+            exit 1
+          fi
           python3 pipeline/publish_telegram.py --limit "$LIMIT"
 
-      - name: حفظ حالة النشر
+      - name: حفظ حالة النشر بأمان
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
+        env:
+          BRANCH: ${{ github.ref_name }}
         run: |
+          set -euo pipefail
           git config user.name "telegram-publisher"
           git config user.email "telegram-publisher@users.noreply.github.com"
-          git add pipeline/published_state.json
-          git commit -m "📢 نشر أداة على قناة تلجرام" || echo "لا تغييرات في الحالة"
-          git pull --rebase origin "${{ github.ref_name }}"
-          git push origin "${{ github.ref_name }}"
+          git add -- pipeline/published_state.json
+
+          # لا تحاول الدفع إطلاقاً إذا لم ينجح إرسال رسالة ولم تتغير الحالة.
+          if git diff --cached --quiet -- pipeline/published_state.json; then
+            echo "لا توجد حالة نشر جديدة للحفظ."
+            exit 0
+          fi
+
+          git commit -m "chore: save Telegram published state [skip ci]"
+
+          # أعد جلب الفرع وادفع مع إعادة المحاولة إذا سبقنا تحديث متزامن.
+          for attempt in 1 2 3 4 5; do
+            git fetch origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
+            if ! git rebase "origin/$BRANCH"; then
+              git rebase --abort || true
+              echo "::error::تعذرت مزامنة حالة النشر مع الفرع البعيد."
+              exit 1
+            fi
+            if git push origin "HEAD:refs/heads/$BRANCH"; then
+              exit 0
+            fi
+            echo "تعذر الدفع في المحاولة $attempt؛ ستتم إعادة المحاولة."
+            sleep "$attempt"
+          done
+
+          echo "::error::فشل حفظ حالة النشر بعد 5 محاولات."
+          exit 1

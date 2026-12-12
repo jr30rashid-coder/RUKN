@@ -32,6 +32,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import date, datetime
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "file1_processed_FINAL2_RECLASS.csv")
@@ -47,6 +48,7 @@ COL_PRICING = "pricing_model"
 COL_CATS = "categories"
 COL_STATUS = "حالة النشاط"
 COL_SECTION = "القسم الرئيسي"
+COL_VERIFIED_DATE = "تاريخ التحقق"
 
 
 def load_config() -> dict:
@@ -95,6 +97,7 @@ def data_hash(row: dict) -> str:
         "name", "description", "official_url", "rating", "pricing_model",
         "pricing_details", "features", "use_cases", "pros", "cons",
         "categories", "القسم الرئيسي", "التصنيف الفرعي", "حالة النشاط",
+        "ما_هي", "فائدتها", "لمن_تناسب", COL_VERIFIED_DATE,
     ]
     blob = "|".join((row.get(c) or "").strip() for c in key_fields)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
@@ -111,8 +114,16 @@ def is_publishable(row: dict, only_verified: bool) -> bool:
     status = (row.get(COL_STATUS) or "").strip()
     if not status.startswith("نشطة"):
         return False
-    if only_verified and "تحقق" not in status:
-        return False
+    if only_verified:
+        # لا يكفي وجود كلمة «تحقق» في الحالة القديمة؛ يجب أن تحمل الأداة
+        # تاريخ تحقق صريحاً بعد مراجعة البيانات، وإلا تبقى خارج طابور النشر.
+        if "تحقق" not in status:
+            return False
+        verified_on = (row.get(COL_VERIFIED_DATE) or "").strip()
+        try:
+            date.fromisoformat(verified_on)
+        except ValueError:
+            return False
     return True
 
 
@@ -126,6 +137,7 @@ def format_message(row: dict) -> str:
     pricing_details = html.escape((row.get("pricing_details") or "").strip())
     rating = (row.get(COL_RATING) or "").strip()
     section = html.escape((row.get(COL_SECTION) or "").strip())
+    verified_date = html.escape((row.get(COL_VERIFIED_DATE) or "").strip())
 
     # ماذا تفعل؟ — من عمود الميزات مقسمة إلى نقاط
     features_raw = (row.get("features") or "").strip()
@@ -153,7 +165,8 @@ def format_message(row: dict) -> str:
     if section:
         meta.append(f"📂 <b>المجال:</b> {section}")
     lines += meta
-    lines += ["", "✅ تم التحقق من البيانات بتاريخ 2026-12-11 من الموقع الرسمي"]
+    if verified_date:
+        lines += ["", f"✅ تم التحقق من البيانات بتاريخ {verified_date} من الموقع الرسمي"]
     lines += ["#ذكاء_اصطناعي #تعلم_الذكاء_الاصطناعي"]
     text = "\n".join(lines)
     # حد تلجرام 4096 حرفاً
@@ -231,8 +244,6 @@ def main() -> int:
         print(f"سيتم إرسال {len(batch)} رسالة عند التشغيل الفعلي.")
         return 0
 
-    from datetime import datetime
-
     sent = 0
     failed = 0
     for i, row in enumerate(batch, 1):
@@ -272,7 +283,9 @@ def main() -> int:
             time.sleep(delay_between)
 
     print(f"\n=== اكتملت الدفعة ===\n  تم النشر: {sent} | فشل: {failed} | المتبقي: {len(candidates) - sent}")
-    return 0
+    # أعد رمز فشل لكي يعرض GitHub Actions إخفاق الإرسال بوضوح؛
+    # تبقى الحالة محفوظة بعد كل رسالة ناجحة قبل الخروج.
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

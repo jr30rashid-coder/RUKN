@@ -40,6 +40,9 @@ jobs:
     steps:
       - name: تنزيل المستودع
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
 
       - name: إعداد Python
         uses: actions/setup-python@v5
@@ -61,4 +64,5 @@ jobs:
           git config user.email "telegram-publisher@users.noreply.github.com"
           git add pipeline/published_state.json
           git commit -m "📢 نشر أداة على قناة تلجرام" || echo "لا تغييرات في الحالة"
-          git push
+          git pull --rebase origin "${{ github.ref_name }}"
+          git push origin "${{ github.ref_name }}"

@@ -206,7 +206,10 @@ def main() -> int:
     token = cfg["bot_token"]
     channel_id = cfg["channel_id"]
     batch_size = args.batch_size or int(cfg.get("batch_size", 15))
-    delay_between = float(cfg.get("delay_between_messages_sec", 8))
+    delay_between = float(
+        os.environ.get("TELEGRAM_DELAY_BETWEEN_MESSAGES_SEC")
+        or cfg.get("delay_between_messages_sec", 1800)
+    )
     only_verified = bool(cfg.get("only_verified", True))
 
     if not os.path.exists(DB_PATH):

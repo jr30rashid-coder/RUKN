@@ -9,9 +9,9 @@ on:
     paths:
       - "pipeline/file1_processed_FINAL2_RECLASS.csv"
 
-  # مرة كل ساعتين على الفرع الافتراضي للمستودع
+  # مرة كل نصف ساعة على الفرع الافتراضي للمستودع
   schedule:
-    - cron: "0 */2 * * *"
+    - cron: "*/30 * * * *"
 
   workflow_dispatch:
     inputs:
@@ -64,6 +64,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          TELEGRAM_DELAY_BETWEEN_MESSAGES_SEC: "1800"
           PUBLISH_LIMIT: ${{ inputs.limit }}
         run: |
           LIMIT="${PUBLISH_LIMIT:-1}"

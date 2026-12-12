@@ -2,7 +2,7 @@
   "bot_token": "ضع_التوكن_هنا",
   "channel_id": "ضع_معرف_القناة_هنا",
   "batch_size": 15,
-  "delay_between_messages_sec": 8,
+  "delay_between_messages_sec": 1800,
   "only_verified": true,
   "notes": "انسخ هذا الملف إلى config.json واملأ bot_token و channel_id. لا ترفع config.json إلى GitHub أبداً."
 }
